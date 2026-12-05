@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Rock Paper Scissors</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:28px 16px;font-family:system-ui,sans-serif;background:linear-gradient(135deg,#f5f6ff,#e9edff);color:#20243a}main{max-width:850px;margin:auto}h1,.sub{text-align:center}h1{font-size:clamp(2rem,5vw,3rem);margin:0 0 8px}.sub,.status,.hint{color:#68708a}.panel{background:white;border-radius:22px;padding:20px;box-shadow:0 12px 35px #343b6814}.status{text-align:center;min-height:26px;margin:12px 0}.camera{width:min(100%,520px);margin:auto;background:#171927;border-radius:18px;overflow:hidden;display:grid;place-items:center;min-height:180px}canvas{display:block;width:100%;height:auto}.controls{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:18px 0}button{border:0;border-radius:12px;padding:13px 20px;font-weight:700;font-size:1rem;cursor:pointer;background:#6755d9;color:white}button.secondary{background:#ecebff;color:#4436a8}button:disabled{opacity:.45;cursor:not-allowed}.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}.choice{text-align:center;border:1px solid #eceef7;border-radius:16px;padding:18px;background:#fbfbff}.choice small{color:#68708a;display:block;margin-bottom:8px}.emoji{font-size:3.2rem}#result{text-align:center;font-size:1.45rem;font-weight:800;margin:20px 0 8px;min-height:34px}.score{display:flex;justify-content:center;gap:28px;font-weight:700;padding:12px}.hint{text-align:center;font-size:.9rem;line-height:1.5;max-width:650px;margin:16px auto 0}@media(max-width:520px){.results{grid-template-columns:1fr}.panel{padding:14px}}
+</style>
+</head>
+<body><main>
+<h1>✊ AI Rock Paper Scissors ✋</h1><p class="sub">Show your hand to the camera and challenge the computer!</p>
+<section class="panel">
+<div class="status" id="status">Press “Start camera” and allow camera access.</div>
+<div class="camera" id="webcam-container"></div>
+<div class="controls"><button id="start">Start camera</button><button id="play" class="secondary" disabled>Play round</button><button id="reset" class="secondary">Reset score</button></div>
+<div class="results">
+<div class="choice"><small>YOUR MOVE (AI DETECTED)</small><div class="emoji" id="playerEmoji">❔</div><strong id="playerMove">Waiting…</strong></div>
+<div class="choice"><small>COMPUTER</small><div class="emoji" id="computerEmoji">🤖</div><strong id="computerMove">Waiting…</strong></div>
+</div>
+<div id="result" aria-live="polite">Ready to play?</div>
+<div class="score"><span>You: <b id="youScore">0</b></span><span>Computer: <b id="cpuScore">0</b></span><span>Draws: <b id="drawScore">0</b></span></div>
+<p class="hint">Hold one clear gesture in front of the camera, keep your hand inside the frame, then press “Play round”. The model must be trained with Rock, Paper and Scissors gestures.</p>
+</section></main>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+<script>
+(()=>{const BASE="./",moves=["Rock","Paper","Scissors"],icons={Rock:"✊",Paper:"✋",Scissors:"✌️"};let model,webcam,active=false,you=0,cpu=0,draws=0;const el=id=>document.getElementById(id),say=s=>el("status").textContent=s;
+const norm=s=>{s=String(s).toLowerCase();return s.includes("rock")?"Rock":s.includes("paper")?"Paper":s.includes("scissor")?"Scissors":null};
+async function start(){el("start").disabled=true;say("Loading your trained model…");try{model=await tmImage.load(BASE+"model.json",BASE+"metadata.json");webcam=new tmImage.Webcam(400,300,true);await webcam.setup();await webcam.play();el("webcam-container").replaceChildren(webcam.canvas);active=true;tick();el("play").disabled=false;el("start").textContent="Camera started";say("Camera is on. Show a gesture, then press Play round.");}catch(e){console.error(e);el("start").disabled=false;say("Could not start. Check camera permission and that model.json, metadata.json and weights.bin are beside index.html. "+(e.message||e));}}
+function tick(){if(!active)return;webcam.update();requestAnimationFrame(tick)}
+async function predict(){const p=await model.predict(webcam.canvas);p.sort((a,b)=>b.probability-a.probability);return{move:norm(p[0].className),confidence:p[0].probability};}
+async function play(){if(!model||!webcam)return;el("play").disabled=true;say("Reading your gesture…");try{const samples=[];for(let i=0;i<5;i++){webcam.update();const p=await predict();if(p.move&&p.confidence>=.45)samples.push(p);await new Promise(r=>setTimeout(r,180));}if(!samples.length){say("Gesture not recognized confidently. Move your hand into view and try again.");return;}const counts={};samples.forEach(p=>counts[p.move]=(counts[p.move]||0)+1);const player=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0],computer=moves[Math.floor(Math.random()*3)];el("playerEmoji").textContent=icons[player];el("playerMove").textContent=player;el("computerEmoji").textContent=icons[computer];el("computerMove").textContent=computer;
+if(player===computer){draws++;el("result").textContent="It's a draw! 🤝";}else if((player==="Rock"&&computer==="Scissors")||(player==="Paper"&&computer==="Rock")||(player==="Scissors"&&computer==="Paper")){you++;el("result").textContent="You win! 🎉";}else{cpu++;el("result").textContent="Computer wins! 🤖";}
+el("youScore").textContent=you;el("cpuScore").textContent=cpu;el("drawScore").textContent=draws;const avg=samples.reduce((a,p)=>a+p.confidence,0)/samples.length;say("Detected "+player+" ("+Math.round(avg*100)+"% average confidence). Play again!");}catch(e){console.error(e);say("Prediction failed: "+(e.message||e));}finally{el("play").disabled=false;}}
+function reset(){you=cpu=draws=0;["youScore","cpuScore","drawScore"].forEach(id=>el(id).textContent="0");el("playerEmoji").textContent="❔";el("computerEmoji").textContent="🤖";el("playerMove").textContent=el("computerMove").textContent="Waiting…";el("result").textContent="Ready to play?";}
+el("start").addEventListener("click",start);el("play").addEventListener("click",play);el("reset").addEventListener("click",reset);})();
+</script></body></html>
